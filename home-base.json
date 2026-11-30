@@ -1,0 +1,11 @@
+{
+  "org": {
+    "name": "{{ORG_NAME}}",
+    "slug": "",
+    "description": ""
+  },
+  "connectors": [],
+  "mcpServers": [],
+  "marketplaces": [],
+  "plugins": []
+}

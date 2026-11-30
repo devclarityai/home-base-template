@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 .claude/skills/home-base-setup/scripts/home_base.py validate)",
+      "Bash(python3 .claude/skills/home-base-setup/scripts/home_base.py doctor*)",
+      "Bash(python3 .claude/skills/home-base-setup/scripts/home_base.py plan-user)",
+      "Bash(claude mcp list)",
+      "Bash(claude plugin list*)",
+      "Bash(claude plugin marketplace list*)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)"
+    ]
+  }
+}
