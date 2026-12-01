@@ -70,52 +70,21 @@ class ValidateTests(unittest.TestCase):
         self.assertTrue(any("not listed" in e for e in hb.validate(m)))
 
 
-class ApplyTests(unittest.TestCase):
-    def test_apply_writes_config_and_is_idempotent(self):
+class NotConfiguredTests(unittest.TestCase):
+    def test_blank_template_stops_user_commands(self):
         with Repo() as root:
-            (root / "home-base.json").write_text(json.dumps(SAMPLE))
-            r = run(root, "apply")
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            for cmd in ("plan-user", "personal"):
+                r = run(root, cmd)
+                self.assertEqual(r.returncode, 2, cmd)
+                self.assertIn("hasn't been configured", r.stdout)
+            self.assertFalse((root / "personal").exists())
 
-            mcp = json.loads((root / ".mcp.json").read_text())["mcpServers"]
-            self.assertEqual(set(mcp), {"docs"})  # user-scope servers stay out of .mcp.json
-            st = json.loads((root / ".claude/settings.json").read_text())
-            self.assertEqual(st["extraKnownMarketplaces"]["acme-plugins"]["source"],
-                             {"source": "github", "repo": "acme/claude-plugins"})
-            self.assertTrue(st["enabledPlugins"]["contract-tools@acme-plugins"])
-            self.assertIn("permissions", st)  # existing keys kept
-            self.assertIn("# Acme GS Home Base", (root / "CLAUDE.md").read_text())
-            tools = (root / "00-context/tools.md").read_text()
-            self.assertIn("`contract-tools@acme-plugins`", tools)
-            self.assertIn("How we use them", tools)  # hand-written part kept
-
-            r2 = run(root, "apply")
-            self.assertEqual(r2.stdout.strip(), "nothing to change")
-
-    def test_apply_keeps_foreign_mcp_servers(self):
-        with Repo() as root:
-            (root / "home-base.json").write_text(json.dumps(SAMPLE))
-            (root / ".mcp.json").write_text(json.dumps({"mcpServers": {"handmade": {"type": "http", "url": "https://h"}}}))
-            run(root, "apply")
-            mcp = json.loads((root / ".mcp.json").read_text())["mcpServers"]
-            self.assertEqual(set(mcp), {"docs", "handmade"})
-
-    def test_dry_run_writes_nothing(self):
-        with Repo() as root:
-            (root / "home-base.json").write_text(json.dumps(SAMPLE))
-            r = run(root, "apply", "--dry-run")
-            self.assertIn("would write", r.stdout)
-            self.assertFalse((root / ".mcp.json").exists())
-
-    def test_apply_refuses_invalid(self):
-        with Repo() as root:
-            self.assertEqual(run(root, "apply").returncode, 1)
-
-    def test_project_env_written_as_reference(self):
-        e = hb.mcp_entry({"name": "w", "transport": "stdio", "command": "npx", "env": ["TOKEN"]})
-        self.assertEqual(e["env"], {"TOKEN": "${TOKEN}"})
-        h = hb.mcp_entry({"name": "t", "transport": "http", "url": "u", "headers": ["X-Api-Key"]})
-        self.assertEqual(h["headers"], {"X-Api-Key": "${X_API_KEY}"})
+    def test_no_admin_tooling_in_template(self):
+        src = SCRIPT.read_text()
+        self.assertNotIn("def apply", src)
+        self.assertFalse((REPO / ".claude/skills/home-base-setup/references/manifest-schema.md").exists())
+        skill = (REPO / ".claude/skills/home-base-setup/SKILL.md").read_text().lower()
+        self.assertNotIn("org mode", skill)
 
 
 class PlanUserTests(unittest.TestCase):
@@ -134,6 +103,7 @@ class PlanUserTests(unittest.TestCase):
 class PersonalTests(unittest.TestCase):
     def test_personal_created_and_not_clobbered(self):
         with Repo() as root:
+            (root / "home-base.json").write_text(json.dumps(SAMPLE))
             env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
             subprocess.run([sys.executable, str(root / SCRIPT.relative_to(REPO)), "personal"], cwd=root, env=env, check=True, capture_output=True)
             p = root / "personal"

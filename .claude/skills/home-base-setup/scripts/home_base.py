@@ -2,15 +2,11 @@
 """home_base.py - deterministic helpers for a Claude Code home base repo.
 
 The skills (home-base-setup, home-base-doctor) do the talking; this script does
-the parts that must be exact. Standard library only, Python 3.9+, any OS.
+the parts that must be exact. It only reads home-base.json; your team's admin
+maintains that file. Standard library only, Python 3.9+, any OS.
 
 Commands (run from anywhere inside the repo):
   validate                Check home-base.json against the schema.
-  apply [--dry-run]       Write the team-level config the manifest implies:
-                          .mcp.json (project-scope servers), .claude/settings.json
-                          (marketplaces + enabled plugins), CLAUDE.md placeholders,
-                          and the generated block in 00-context/tools.md.
-                          Merges; never drops keys it did not write.
   plan-user               Print, as JSON, the per-user steps (marketplace adds,
                           plugin installs, user-scope MCP adds) for the skill to
                           run one by one with the user's OK.
@@ -40,8 +36,6 @@ SKILL_DIR = SCRIPT_DIR.parent
 SKELETON = SKILL_DIR / "references" / "personal-skeleton"
 
 MANIFEST = "home-base.json"
-GEN_START = "<!-- home-base:generated:start -->"
-GEN_END = "<!-- home-base:generated:end -->"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]*$")
 VALID_TRANSPORTS = {"http", "sse", "stdio"}
 VALID_SCOPES = {"project", "user"}
@@ -71,25 +65,12 @@ def load_json(path: Path, default=None):
         sys.exit(f"error: {path} is not valid JSON: {e}")
 
 
-def write_json(path: Path, data, dry: bool, changes: list[str]):
-    text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
-    old = path.read_text(encoding="utf-8") if path.exists() else None
-    if old == text:
-        return
-    changes.append(f"{'would write' if dry else 'wrote'} {path.name if path.parent.name != '.claude' else '.claude/' + path.name}")
-    if not dry:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+NOT_CONFIGURED = ("This home base hasn't been configured for your team yet (home-base.json has no org).\n"
+                  "Ask your team's admin; there's nothing to do here until they have.")
 
 
-def write_text(path: Path, text: str, root: Path, dry: bool, changes: list[str]):
-    old = path.read_text(encoding="utf-8") if path.exists() else None
-    if old == text:
-        return
-    changes.append(f"{'would write' if dry else 'wrote'} {path.relative_to(root).as_posix()}")
-    if not dry:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+def configured(m: dict) -> bool:
+    return bool((m.get("org") or {}).get("slug"))
 
 
 # ---------------------------------------------------------------- validate
@@ -157,100 +138,6 @@ def validate(m: dict) -> list[str]:
         if not c.get("name"):
             errs.append(f"connectors[{i}].name is required")
     return errs
-
-
-# ---------------------------------------------------------------- apply
-
-def mcp_entry(s: dict) -> dict:
-    t = s["transport"]
-    if t in ("http", "sse"):
-        e = {"type": t, "url": s["url"]}
-        if s.get("headers"):
-            # Header values come from each user's environment: ${NAME}.
-            e["headers"] = {h: "${" + env_name(h) + "}" for h in s["headers"]}
-        return e
-    e = {"type": "stdio", "command": s["command"], "args": list(s.get("args", []))}
-    if s.get("env"):
-        e["env"] = {k: "${" + k + "}" for k in s["env"]}
-    return e
-
-
-def env_name(header: str) -> str:
-    return re.sub(r"[^A-Z0-9]+", "_", header.upper()).strip("_")
-
-
-def marketplace_source(src: str) -> dict:
-    if re.match(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$", src):
-        return {"source": "github", "repo": src}
-    if src.startswith(("http://", "https://", "git@")):
-        return {"source": "git", "url": src}
-    return {"source": "directory", "path": src}
-
-
-def tools_block(m: dict) -> str:
-    rows = ["| Kind | Name | Scope | Required | What it's for |", "|---|---|---|---|---|"]
-    for c in m.get("connectors", []):
-        rows.append(f"| claude.ai connector | {c['name']} | user | {yn(c)} | {c.get('notes', '')} |")
-    for s in m.get("mcpServers", []):
-        rows.append(f"| MCP server ({s['transport']}) | `{s['name']}` | {s.get('scope', 'project')} | {yn(s)} | {s.get('notes', '')} |")
-    for mk in m.get("marketplaces", []):
-        rows.append(f"| Plugin marketplace | `{mk['name']}` ({mk['source']}) | user | yes | {mk.get('notes', '')} |")
-    for p in m.get("plugins", []):
-        rows.append(f"| Plugin | `{p['name']}@{p['marketplace']}` | user | {yn(p)} | {p.get('notes', '')} |")
-    if len(rows) == 2:
-        rows.append("| - | nothing configured yet | - | - | run the home-base-setup skill |")
-    return "\n".join([GEN_START, "", *rows, "", GEN_END])
-
-
-def yn(x: dict) -> str:
-    return "yes" if x.get("required", True) else "optional"
-
-
-def apply(root: Path, m: dict, dry: bool) -> list[str]:
-    changes: list[str] = []
-
-    # .mcp.json - project-scope servers only. Keep servers we did not write.
-    mcp_path = root / ".mcp.json"
-    mcp = load_json(mcp_path, {"mcpServers": {}})
-    servers = mcp.setdefault("mcpServers", {})
-    for s in m.get("mcpServers", []):
-        if s.get("scope", "project") == "project":
-            servers[s["name"]] = mcp_entry(s)
-    write_json(mcp_path, mcp, dry, changes)
-
-    # .claude/settings.json - marketplaces and enabled plugins. Merge.
-    set_path = root / ".claude" / "settings.json"
-    st = load_json(set_path, {})
-    if m.get("marketplaces"):
-        km = st.setdefault("extraKnownMarketplaces", {})
-        for mk in m["marketplaces"]:
-            km[mk["name"]] = {"source": marketplace_source(mk["source"])}
-    if m.get("plugins"):
-        ep = st.setdefault("enabledPlugins", {})
-        for p in m["plugins"]:
-            ep[f"{p['name']}@{p['marketplace']}"] = True
-    write_json(set_path, st, dry, changes)
-
-    # CLAUDE.md placeholders.
-    org = m["org"]
-    cm = root / "CLAUDE.md"
-    if cm.exists():
-        text = cm.read_text(encoding="utf-8")
-        new = (text.replace("{{ORG_NAME}}", org["name"])
-                   .replace("{{ORG_SLUG}}", org["slug"])
-                   .replace("{{ORG_DESCRIPTION}}", org.get("description", "")))
-        write_text(cm, new, root, dry, changes)
-
-    # 00-context/tools.md generated block.
-    tp = root / "00-context" / "tools.md"
-    text = tp.read_text(encoding="utf-8") if tp.exists() else "# Tools\n\n" + GEN_START + "\n" + GEN_END + "\n"
-    block = tools_block(m)
-    if GEN_START in text and GEN_END in text:
-        text = re.sub(re.escape(GEN_START) + r".*?" + re.escape(GEN_END), lambda _: block, text, flags=re.S)
-    else:
-        text = text.rstrip() + "\n\n" + block + "\n"
-    write_text(tp, text, root, dry, changes)
-    return changes
 
 
 # ---------------------------------------------------------------- plan-user
@@ -346,7 +233,7 @@ def doctor(root: Path, m: dict) -> dict:
         checks.append({"area": area, "name": name, "ok": ok, "required": required, "detail": detail, "fix": fix})
 
     errs = validate(m)
-    add("manifest", MANIFEST, not errs, "valid" if not errs else "; ".join(errs), fix="run home-base-setup (org mode)")
+    add("manifest", MANIFEST, not errs, "valid" if not errs else "; ".join(errs), fix="ask your team's admin")
 
     for tool, args in (("git", ["--version"]), ("gh", ["--version"]), ("claude", ["--version"])):
         r = run([tool, *args])
@@ -382,7 +269,7 @@ def doctor(root: Path, m: dict) -> dict:
             st = live.get(s["name"])
             add("mcp", s["name"], bool(st and status_ok(st)), st or "not configured", required=s.get("required", True),
                 fix=("approve it when Claude Code asks, or run /mcp" if s.get("scope", "project") == "project"
-                     else "re-run home-base-setup (user mode) for this server"))
+                     else "re-run home-base-setup for this server"))
         for c in m.get("connectors", []):
             key = next((k for k in live if k.lower() == f"claude.ai {c['name']}".lower()), None)
             st = live.get(key) if key else None
@@ -391,11 +278,11 @@ def doctor(root: Path, m: dict) -> dict:
 
     # Personal repo
     p = root / "personal"
-    add("personal", "personal/ exists", p.is_dir(), str(p) if p.is_dir() else "missing", fix="home-base-setup (user mode)")
+    add("personal", "personal/ exists", p.is_dir(), str(p) if p.is_dir() else "missing", fix="run home-base-setup")
     if p.is_dir():
         r = run(["git", "remote", "get-url", "origin"], cwd=p)
         add("personal", "personal/ has a private remote", r.returncode == 0, r.stdout.strip() or "no origin",
-            fix="home-base-setup (user mode), step: connect remote")
+            fix="run home-base-setup, step 3: connect remote")
     ign = (root / ".gitignore").read_text(encoding="utf-8") if (root / ".gitignore").exists() else ""
     add("personal", "team repo ignores personal/", bool(re.search(r"^/?personal/?$", ign, re.M)), "checked .gitignore",
         fix="add 'personal/' to .gitignore")
@@ -426,7 +313,6 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("validate")
-    a = sub.add_parser("apply"); a.add_argument("--dry-run", action="store_true")
     sub.add_parser("plan-user")
     sub.add_parser("personal")
     d = sub.add_parser("doctor"); d.add_argument("--json", action="store_true")
@@ -435,19 +321,14 @@ def main(argv=None):
 
     root = find_root()
     m = load_json(root / MANIFEST, {})
+    if args.cmd in ("plan-user", "personal") and not configured(m):
+        print(NOT_CONFIGURED)
+        return 2
 
     if args.cmd == "validate":
         errs = validate(m)
         print("\n".join(f"- {e}" for e in errs) if errs else "home-base.json is valid")
         return 1 if errs else 0
-    if args.cmd == "apply":
-        errs = validate(m)
-        if errs:
-            print("home-base.json is invalid; fix these first:\n" + "\n".join(f"- {e}" for e in errs))
-            return 1
-        ch = apply(root, m, args.dry_run)
-        print("\n".join(ch) if ch else "nothing to change")
-        return 0
     if args.cmd == "plan-user":
         print(json.dumps(plan_user(m), indent=2))
         return 0

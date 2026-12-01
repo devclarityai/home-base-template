@@ -2,7 +2,7 @@
 
 ## Connected
 
-Generated from `home-base.json` by `home-base-setup`. Don't edit inside the markers; edit the manifest and re-apply.
+Maintained by the team's admin from `home-base.json`. Don't edit inside the markers.
 
 <!-- home-base:generated:start -->
 <!-- home-base:generated:end -->

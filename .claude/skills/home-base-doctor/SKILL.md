@@ -21,12 +21,13 @@ python3 .claude/skills/home-base-setup/scripts/home_base.py doctor
 
 - `OK`: fine. `FAIL`: required and broken. `warn`: optional and missing.
 - Each failure prints its `fix:` line. Report failures grouped by area, with that fix, in plain words.
+- If it says the home base **hasn't been configured yet**, tell the person their team's admin hasn't finished it; nothing else to check.
 - Common causes:
   - **MCP server "Pending approval"**: project-scope server from `.mcp.json` not yet approved. Run `/mcp` in Claude Code, approve it, re-run.
   - **MCP server "Needs authentication"**: run `/mcp`, pick the server, and sign in.
   - **Connector "not connected"**: connect it at claude.ai > Settings > Connectors, restart Claude Code.
   - **Plugin missing right after install**: restart Claude Code; plugins load at startup.
-  - **"personal/ has a private remote" fails**: run `home-base-setup` in user mode, step 3.
+  - **"personal/ has a private remote" fails**: run `home-base-setup`, step 3.
 
 ## Offer fixes, don't apply them silently
 

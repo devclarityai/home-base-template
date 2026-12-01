@@ -4,7 +4,7 @@
 
 This repo is the team's home base for Claude Code. You, the agent, run it on the user's behalf: start work here, pull context from where it actually lives, and leave a durable trail of what was done.
 
-**First run?** If `home-base.json` has an empty `org.slug`, or `personal/` doesn't exist, run the `home-base-setup` skill before anything else.
+**First run?** If `personal/` doesn't exist, run the `home-base-setup` skill before anything else.
 
 ## Two repos in one tree
 
@@ -16,10 +16,10 @@ This repo is the team's home base for Claude Code. You, the agent, run it on the
 
 | Path | Repo | Purpose |
 |------|------|---------|
-| `home-base.json` | team | The manifest: the org, its MCP servers, claude.ai connectors, plugin marketplaces and plugins. Setup and doctor both read it. Names only, never secrets. |
+| `home-base.json` | team | The list of the team's MCP servers, claude.ai connectors, plugin marketplaces and plugins. Setup and the doctor read it. Names only, never secrets. Maintained by the team's admin. |
 | `00-context/` | team | Pointers to where things live: tools, people, sources of truth. Read this first when asked about anything outside the repo. |
 | `.claude/skills/` | team | `home-base-setup`, `home-base-doctor`, `home-base-intake`, `home-base-git`. |
-| `.mcp.json`, `.claude/settings.json` | team | Generated from `home-base.json` by `home-base-setup`. Edit the manifest, then re-apply. |
+| `.mcp.json`, `.claude/settings.json` | team | The team's MCP servers and plugin settings, maintained by the team's admin. Don't edit them to fix one person's setup. |
 | `personal/00-inbox/` | personal | Capture first. Anything you can't confidently file. |
 | `personal/10-projects/` | personal | One folder per piece of work. Copy `_template/` to start one. |
 | `personal/20-notes/` | personal | Working and meeting notes. |
@@ -41,6 +41,7 @@ This repo is the team's home base for Claude Code. You, the agent, run it on the
 - **Where something lives or who owns it** -> `00-context/`.
 - **Is my setup working? / a tool or connector error** -> `home-base-doctor`.
 - **I'm new here / set me up** -> `home-base-setup`, then `home-base-intake`.
+- **Add or change a team tool** -> that's the team's admin; don't edit `home-base.json`, `.mcp.json` or `.claude/settings.json`.
 
 If a `00-context/` file still has a TODO for what you need, say so. Don't guess at links, channels or owners.
 

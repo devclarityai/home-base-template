@@ -1,37 +1,33 @@
-# Home Base template
+# Home Base
 
-A starting repo for a team that works in Claude Code: a shared home base that knows the team's tools and where things live, plus a private workspace for each person.
+Your team's home base for Claude Code: a shared repo that knows the team's tools and where things live, with a private workspace inside it for each person.
 
 ## What's in it
 
 ```
-CLAUDE.md                    the agent's operating manual (router: layout, where files go, conventions)
-home-base.json               the manifest: connectors, MCP servers, plugin marketplaces, plugins (names only, no secrets)
+CLAUDE.md                    the agent's operating manual: where things go, where to look first
+home-base.json               the team's connectors, MCP servers, plugin marketplaces and plugins (names only, no secrets)
 00-context/                  pointers to tools, sources of truth, people, current work
 .claude/skills/
-  home-base-setup/           paste in your tools -> config (org mode); install + private repo for one person (user mode)
-  home-base-doctor/          is this person set up right? checks every manifest entry installs and connects
-  home-base-intake/          5-minute interview -> project folders, so it knows your work from day one
-  home-base-git/             save and sync the team repo and personal/ without mixing them
-personal/                    (created per person, ignored here) each person's own private repo
+  home-base-setup/           sets up your machine: installs the team's tools, creates your private personal/ repo
+  home-base-doctor/          checks that everything on the list is installed and connected
+  home-base-intake/          a 5-minute interview, so it knows your work from day one
+  home-base-git/             saves the team repo and your personal/ repo without mixing them
+personal/                    (created on your machine, ignored here) your own private repo
 ```
 
-## Set up a new team (an admin, once)
+## Get set up
 
-1. Click **Use this template** on GitHub, or copy the folder into a new repo on your own host.
-2. Clone it, `cd` into it, and start `claude`.
-3. Say **"set up home base"** and paste your MCP servers, plugins, marketplaces and claude.ai connectors in any format. Leave out secrets.
-4. Review the table it shows you, then let it write the config and open a PR.
-
-## Set up a person (everyone, once per machine)
-
-1. Clone the team's home base repo, `cd` into it, start `claude`.
+1. Clone this repo, `cd` into it, and start `claude`.
 2. Say **"set me up"**. It installs the team's plugins and servers, asks for any personal tokens, and creates your private `personal/` repo.
-3. Say **"run the doctor"** until it says READY, then **"intake"** to tell it what you're working on.
+3. Say **"run the doctor"** until it says READY.
+4. Say **"intake"** and tell it what you're working on.
+
+The team's tool list is maintained by your admin. To add or change a team tool, ask them.
 
 ## Requirements
 
-Git, Claude Code, Python 3.9+ (standard library only). The GitHub CLI (`gh`) is optional and makes creating the private personal repo one step.
+Git, Claude Code, Python 3.9+ (standard library only). The GitHub CLI (`gh`) is optional and makes creating your private repo one step.
 
 ## Tests
 
